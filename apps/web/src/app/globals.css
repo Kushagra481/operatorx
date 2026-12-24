@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  color-scheme: light;
+  --ground: #eef0f2;
+  --surface: #ffffff;
+  --inset: #f5f6f8;
+  --line: #d8dde1;
+  --ink: #14181b;
+  --muted: #56616a;
+  --accent: #0a6a75;
+  --on-accent: #ffffff;
+  --good: #19703f;
+  --bad: #b3261e;
+  --attention: #8a5200;
+  --attention-soft: #fdf3e0;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #0f1214;
+  --surface: #171b1e;
+  --inset: #1e2327;
+  --line: #2c3338;
+  --ink: #e6e9eb;
+  --muted: #9aa5ad;
+  --accent: #58b8c4;
+  --on-accent: #06181b;
+  --good: #66c08d;
+  --bad: #f2877c;
+  --attention: #e3a94f;
+  --attention-soft: #2a2213;
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-inset: var(--inset);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --color-attention: var(--attention);
+  --color-attention-soft: var(--attention-soft);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+* {
+  scrollbar-width: inherit;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

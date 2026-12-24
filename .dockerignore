@@ -1,0 +1,13 @@
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!packages
+!apps/api
+!benchmarks
+!apps/web
+apps/web/node_modules
+apps/web/.next
+apps/web/out
+benchmarks/results
+**/__pycache__
