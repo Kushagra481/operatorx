@@ -30,7 +30,7 @@ token. The browser runs on your computer, so stop the program when you do not ne
 
 `infra/single.Dockerfile` puts the dashboard and the API in one container on port 8000. It needs a
 host that runs containers, 1 GB of memory and HTTPS in front. With one ordinary page open it used about
-350 MB on Windows, so 512 MB can work for light pages. The image itself has not been built yet.
+350 MB on Windows, so 512 MB can work for light pages.
 
 | Setting | Value |
 | --- | --- |
