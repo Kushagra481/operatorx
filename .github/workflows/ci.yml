@@ -97,6 +97,7 @@ jobs:
       - run: echo OPERATORX_PRIVATE_HOSTS=127.0.0.1:8100 > .env
       - name: Build and start the containers
         run: |
+          set -o pipefail
           docker compose --progress plain up --build --wait --wait-timeout 300 2>&1 | tee compose.log && exit 0
           docker compose logs --tail 20 api web >> compose.log 2>&1
           echo "::error title=docker compose::$(tail -n 45 compose.log | cut -c1-300 | sed 's/%/%25/g' | sed -z 's/\n/%0A/g')"
