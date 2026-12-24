@@ -19,7 +19,9 @@ WORKDIR /app
 
 COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev --no-install-project
-RUN playwright install --with-deps --only-shell chromium \
+# Playwright's bundled Node.js needs libatomic1, which the slim image leaves out.
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+    && playwright install --with-deps --only-shell chromium \
     && rm -rf /var/lib/apt/lists/*
 
 COPY packages packages

@@ -118,3 +118,20 @@ jobs:
       - run: curl -sf http://localhost:3000 >/dev/null
       - if: always()
         run: docker compose down -v
+
+  single-image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f infra/single.Dockerfile -t operatorx .
+      - name: It refuses to start without a token
+        run: "! timeout 30 docker run --rm operatorx"
+      - name: It serves the dashboard and asks for the token
+        run: |
+          docker run -d --name operatorx -p 8000:8000 -e OPERATORX_API_TOKEN=ci-only-token operatorx
+          curl --retry 30 --retry-delay 1 --retry-all-errors -sf http://localhost:8000/api/v1/health >/dev/null
+          curl -sf http://localhost:8000/ | grep -q OperatorX
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8000/api/v1/sessions)
+          [ "$code" = 401 ]
+      - if: failure()
+        run: docker logs operatorx
