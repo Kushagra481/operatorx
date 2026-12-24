@@ -95,7 +95,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: echo OPERATORX_PRIVATE_HOSTS=127.0.0.1:8100 > .env
-      - run: docker compose up --build --wait --wait-timeout 300
+      - name: Build and start the containers
+        run: |
+          docker compose --progress plain up --build --wait --wait-timeout 300 2>&1 | tee compose.log && exit 0
+          docker compose logs --tail 20 api web >> compose.log 2>&1
+          echo "::error title=docker compose::$(tail -n 45 compose.log | cut -c1-300 | sed 's/%/%25/g' | sed -z 's/\n/%0A/g')"
+          exit 1
       - name: Run a task in the containers, on the practice sites
         run: |
           docker compose exec -d api operatorx-sites
