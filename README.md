@@ -127,16 +127,127 @@ it.
 There is one access token and no user accounts, so run one instance per person. Read
 [Security](docs/security.md) before using it with accounts that matter, including its known gaps.
 
-## How it works
+## Architecture
 
-LangGraph runs a checkpointed workflow, Playwright drives Chromium, FastAPI connects them to a
-Next.js dashboard. A voice agent and the browser run side by side and meet in a priority queue.
+One requirement shapes everything: **"stop" must take effect while the agent is working, not after
+it.** So talking and browsing run side by side, and one gate stands between any decision and the page.
 
-- [Architecture](docs/architecture.md), with diagrams of the system, workflow, interruption and
-  recovery
-- [Decisions](docs/adr)
-- [API](docs/api.md)
-- [Performance](docs/performance.md), measured and not measured
+### The parts
+
+```mermaid
+flowchart TB
+    you([You]) <-->|voice, text, live view| ui[Dashboard<br/>Next.js]
+    ui <-->|REST and WebSocket| api[API<br/>FastAPI]
+
+    subgraph live[Reacts at once]
+        voice[Voice agent] --> coord[Coordinator<br/>understands what you said]
+        coord --> mail[Mailbox<br/>priority queue and gate]
+    end
+
+    subgraph work[Does the task]
+        graph1[Workflow<br/>LangGraph] --> policy[Policy engine<br/>plain code]
+        policy --> browser[Browser runtime<br/>Playwright]
+        browser --> check[Verifier]
+        check --> graph1
+    end
+
+    api --> voice
+    api --> coord
+    mail -->|new instructions| graph1
+    mail -.->|closes the gate| browser
+    graph1 <--> model[Language model<br/>hosted or local]
+    browser --> proxy[Egress proxy<br/>blocks private networks] --> web[Websites]
+    graph1 --> db[(SQLite or PostgreSQL<br/>checkpoints, events, action ledger)]
+    graph1 -->|events| api
+    api <-.->|optional| redis[(Redis)]
+```
+
+| Part | What it does |
+| --- | --- |
+| **Dashboard** | Shows the live page, the plan with evidence for each step, approvals and measurements |
+| **Voice agent** | Listens and speaks in its own task, so talking never slows down the browser |
+| **Coordinator** | Sorts what you say into stop, pause, correct, approve, ask and so on. Rules go first, and a model helps only when they are unsure |
+| **Mailbox** | Holds your instructions by urgency. While one is waiting, nothing can change the page |
+| **Workflow** | Plans, picks one action at a time and decides what happens next. It is the only writer of the task's state |
+| **Policy engine** | Allows, forbids or asks you. The model cannot overrule it |
+| **Browser runtime** | Accepts only typed actions such as `click` or `fill`, never code written by the model |
+| **Verifier** | Decides from the page whether an action worked |
+| **Egress proxy** | Every request of the browser passes through it, which keeps it off your private network |
+
+### One step, from idea to proof
+
+```mermaid
+flowchart TB
+    start([Goal]) --> plan[Plan] --> safe{{Safe point}}
+    safe --> observe[Look at<br/>the page] --> select[Pick one<br/>action] --> policy{Policy}
+    policy -->|allowed| act[Act]
+    policy -->|has consequences| ask[Ask you]
+    policy -->|forbidden| recover[Recover]
+    ask --> safe
+    act --> verify{Did it work?}
+    verify -->|yes, with evidence| safe
+    verify -->|no| recover
+    recover -->|another strategy| safe
+    recover -->|out of ideas| ask
+    safe -->|you changed the goal| replan[Update the plan] --> safe
+    safe -->|every step proven| done([Done])
+```
+
+1. **Look.** The page becomes a short list of elements and text. That is cheaper than raw HTML or
+   screenshots, and page text is marked as untrusted, so instructions on a website carry no authority.
+2. **Pick.** The model returns one action in a fixed format. Anything else is rejected.
+3. **Judge.** The policy engine reads the action, the page and your own words. An approval is bound to
+   the exact values you saw and works once. If a value changes, it asks again.
+4. **Act.** Elements are found by role and name first. Before an action that cannot safely be repeated,
+   a claim is written to the ledger, so a crash cannot make it happen twice.
+5. **Prove.** Code checks the result: is the value in the field, did the address change, is the
+   expected text there? A model is asked only if that is unclear, and its quote must be on the page.
+
+### Interrupting it
+
+```mermaid
+sequenceDiagram
+    actor You
+    participant C as Coordinator
+    participant M as Mailbox
+    participant B as Browser
+    participant W as Workflow
+    W->>B: fill "Nights" with 3
+    You->>C: "Actually, make it 5 nights"
+    C->>M: correction, gate closes
+    B->>M: may I change the page?
+    M-->>B: no, an instruction is waiting
+    B-->>W: interrupted
+    W->>W: keep finished steps, plan the rest again
+    W->>B: fill "Nights" with 5
+    W-->>You: "Shall I send the request?"
+```
+
+Closing the gate takes well under a millisecond and waits for no model. An action that has already
+reached the page is allowed to finish and is then checked, because abandoning a half-sent form would
+leave its result unknown. Emergency stop skips the queue and closes the browser.
+
+### When something goes wrong
+
+- **A step fails.** Each kind of error has its own list of strategies: look again, wait, close an
+  overlay, scroll, find the target on a screenshot, go back, plan again, ask you. None is repeated for
+  the same problem, and time, actions and model calls are capped.
+- **An action with consequences fails.** It is never retried automatically. It may already have worked,
+  so the agent asks you.
+- **The process dies.** State is saved after every workflow step. After a restart, the task returns to
+  its last page, fills lost form fields again and asks for approval again.
+
+### Built with
+
+| Layer | Technology |
+| --- | --- |
+| Agent | Python 3.12, LangGraph, Pydantic |
+| Browser | Playwright with Chromium |
+| API | FastAPI, WebSockets, SQLAlchemy, Alembic |
+| Dashboard | Next.js, React, TypeScript, Tailwind CSS |
+| Data | SQLite by default, PostgreSQL and Redis for services |
+| Models | Anthropic, OpenAI, Gemini, or local ones through Ollama and vLLM |
+| Quality | pytest, Hypothesis, Pyright, Ruff, Vitest, GitHub Actions, Docker |
 
 ```text
 apps/api         HTTP and WebSocket API
@@ -144,8 +255,11 @@ apps/web         Dashboard
 packages         Agent, browser, voice, models, memory, storage
 benchmarks       Practice websites and 37 benchmark tasks
 tests            Unit, integration, security and end-to-end tests
-infra            Dockerfiles
+infra            Dockerfiles and the sharing script
 ```
+
+More detail: [complete workflow and data](docs/architecture.md), [why it is built this way](docs/adr),
+[API](docs/api.md), [security](docs/security.md) and [measurements](docs/performance.md).
 
 ## Development
 
